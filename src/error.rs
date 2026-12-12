@@ -19,6 +19,34 @@ pub enum Error {
 /// `Result` with this crate's Error.
 pub type Result<T> = std::result::Result<T, Error>;
 
-impl From<kvm_ioctls::Error> for Error { fn from(e: kvm_ioctls::Error) -> Self { todo!() } }
-impl std::fmt::Display for Error { fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { todo!() } }
+impl From<kvm_ioctls::Error> for Error {
+    fn from(e: kvm_ioctls::Error) -> Self {
+        Error::Kvm(e)
+    }
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Error::Kvm(e) => write!(f, "KVM ioctl failed: {}", e),
+            Error::ApiVersion(v) => write!(f, "KVM API version must be 12, current version: {}", v),
+            Error::Mmap(m) => write!(f, "mmap of guest memory failed"),
+            Error::BadMemorySize(s) => write!(
+                f,
+                "memory size was 0 or not a multiple of 4096. Memory size provided: {}",
+                s
+            ),
+            Error::OutOfBounds { guest_addr, len } => write!(
+                f,
+                "access to guest memory outside of bounds. guest_addr: {}, len: {}",
+                guest_addr, len
+            ),
+            Error::SnapshotMismatch => write!(
+                f,
+                "restore() was given a snapshot taken from a VM with a different memory size"
+            ),
+        }
+    }
+}
+
 impl std::error::Error for Error {}
