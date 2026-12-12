@@ -1,4 +1,5 @@
-use crate::{Exit, Result, kvm_regs, kvm_sregs, memory::GuestMemory};
+use crate::{Error, Exit, Result, kvm_regs, kvm_sregs, memory::GuestMemory};
+use kvm_bindings::kvm_userspace_memory_region;
 use kvm_ioctls::{Kvm, VcpuFd, VmFd};
 
 /// A VM with one vCPU and `memory_size` bytes of RAM at guest physical address 0.
@@ -17,7 +18,10 @@ impl Vm {
     pub fn new(memory_size: usize) -> Result<Vm> {
         let guest_mem = GuestMemory::new(memory_size)?;
         let kvm = Kvm::new()?;
-        assert_eq!(kvm.get_api_version(), 12);
+        let v = kvm.get_api_version();
+        if v != 12 {
+            return Err(Error::ApiVersion(v));
+        }
 
         let vm = kvm.create_vm()?;
         let region = kvm_userspace_memory_region {
@@ -27,60 +31,88 @@ impl Vm {
             memory_size: memory_size as u64,
             userspace_addr: guest_mem.host_addr(),
         };
-        // SAFETY: 
+        // SAFETY: userspace_addr thru userspace_addr+len is already mapped as r/w, stays mapped (memory is the last field of Vm, so its unmapped only after Vm's fd is closed)until Drop(), which covers the Vm lifetime
         unsafe { vm.set_user_memory_region(region)? };
-        // Check that the VM mmap size is the same reported by `KVM_GET_VCPU_MMAP_SIZE`.
+        let vcpu = vm.create_vcpu(0)?;
 
-        /*
-        
-        handle to /dev/kvm = Kvm::new()
-        if kvm.get_api_version() != 12 {
-        Err(ApiVersion)
-        }
-        kvm.create_vm()
-        GuestMemory::new(memory_size)
-        unsafe build kvm_userspace_memory_region({ slot: 0, flags: 0, guest_phys_addr: 0, memory_size, userspace_addr: memory.host_addr() })
-        unsafe {vm.set_user_memory_region(region)}
-        vm.create_vcpu(0)
-        build the Vm
-        */
+        Ok(Vm {
+            vcpu,
+            vm,
+            _kvm: kvm,
+            memory: guest_mem,
+        })
     }
 
     /// Size of guest memory in bytes.
     pub fn memory_size(&self) -> usize {
-        todo!()
+        self.memory.len()
     }
 
+    /// guest_addr = offset b/c slot 0 starts at 0
     /// Copy `bytes` into guest memory at `guest_addr`. OutOfBounds if it does not fit.
     pub fn write_memory(&mut self, guest_addr: u64, bytes: &[u8]) -> Result<()> {
-        todo!()
+        let end = match guest_addr.checked_add(bytes.len() as u64) {
+            Some(end) if end <= self.memory.len() as u64 => end,
+            _ => {
+                return Err(Error::OutOfBounds {
+                    guest_addr,
+                    len: bytes.len(),
+                });
+            }
+        };
+        self.memory.as_mut_slice()[guest_addr as usize..end as usize].copy_from_slice(bytes);
+        Ok(())
     }
 
+    /// guest_addr = offset b/c slot 0 starts at 0
     /// Copy guest memory at `guest_addr` into `buf`. OutOfBounds if it does not fit.
     pub fn read_memory(&self, guest_addr: u64, buf: &mut [u8]) -> Result<()> {
-        todo!()
+        let end = match guest_addr.checked_add(buf.len() as u64) {
+            Some(end) if end <= self.memory.len() as u64 => end,
+            _ => {
+                return Err(Error::OutOfBounds {
+                    guest_addr,
+                    len: buf.len(),
+                });
+            }
+        };
+
+        buf.copy_from_slice(&self.memory.as_slice()[guest_addr as usize..end as usize]);
+
+        Ok(())
     }
 
     /// Put the vCPU in 16-bit real mode at `entry`: CS selector 0 and base 0, RIP = entry,
     /// RFLAGS = 0x2 (bit 1 is reserved and must be set). Other registers keep their values.
     pub fn set_real_mode_entry(&mut self, entry: u64) -> Result<()> {
-        todo!()
+        let mut sregs = self.vcpu.get_sregs()?;
+        sregs.cs.base = 0;
+        sregs.cs.selector = 0;
+        self.vcpu.set_sregs(&sregs)?;
+
+        let mut regs = self.vcpu.get_regs()?;
+        regs.rip = entry;
+        regs.rflags = 0x2;
+        self.vcpu.set_regs(&regs)?;
+        Ok(())
     }
 
     /// General registers (rax..r15, rip, rflags).
     pub fn regs(&self) -> Result<kvm_regs> {
-        todo!()
+        Ok(self.vcpu.get_regs()?)
     }
+    /// Set vm regs
     pub fn set_regs(&mut self, regs: &kvm_regs) -> Result<()> {
-        todo!()
+        Ok(self.vcpu.set_regs(regs)?)
     }
 
     /// Segment and control registers (cs, ds, ..., cr0, cr3, cr4, efer).
     pub fn sregs(&self) -> Result<kvm_sregs> {
-        todo!()
+        Ok(self.vcpu.get_sregs()?)
     }
+    /// Set vm sregs
     pub fn set_sregs(&mut self, sregs: &kvm_sregs) -> Result<()> {
-        todo!()
+        Ok(self.vcpu.set_sregs(sregs)?)
     }
 
     /// Run the guest until its next exit and report it. The caller loops.
