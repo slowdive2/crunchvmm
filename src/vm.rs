@@ -15,10 +15,24 @@ impl Vm {
     /// Open /dev/kvm, check the API version is 12, create the VM, mmap `memory_size` bytes,
     /// register them as memory slot 0 at guest physical 0, create vCPU 0.
     pub fn new(memory_size: usize) -> Result<Vm> {
+        let guest_mem = GuestMemory::new(memory_size)?;
+        let kvm = Kvm::new()?;
+        assert_eq!(kvm.get_api_version(), 12);
+
+        let vm = kvm.create_vm()?;
+        let region = kvm_userspace_memory_region {
+            slot: 0,
+            flags: 0,
+            guest_phys_addr: 0,
+            memory_size: memory_size as u64,
+            userspace_addr: guest_mem.host_addr(),
+        };
+        // SAFETY: 
+        unsafe { vm.set_user_memory_region(region)? };
+        // Check that the VM mmap size is the same reported by `KVM_GET_VCPU_MMAP_SIZE`.
+
         /*
-        if memory_size == 0 || memory_size % 4096 != 0 {
-        Err(BadMemorySize)
-        }
+        
         handle to /dev/kvm = Kvm::new()
         if kvm.get_api_version() != 12 {
         Err(ApiVersion)
