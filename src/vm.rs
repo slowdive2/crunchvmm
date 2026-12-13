@@ -7,7 +7,7 @@ pub struct Vm {
     // Rust drops fields in the order they are declared. The vCPU and VM fds must be closed
     // before the memory they point at is unmapped, so `memory` stays LAST.
     vcpu: VcpuFd,
-    vm: VmFd,
+    _vm: VmFd,
     _kvm: Kvm,
     memory: GuestMemory,
 }
@@ -37,7 +37,7 @@ impl Vm {
 
         Ok(Vm {
             vcpu,
-            vm,
+            _vm: vm,
             _kvm: kvm,
             memory: guest_mem,
         })

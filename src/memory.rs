@@ -35,7 +35,6 @@ impl GuestMemory {
 
     /// The whole block as a slice. Safe because the guest only runs inside Vm::run(&mut self),
     /// so it cannot write while anyone holds this borrow.
-
     // SAFETY FOR BOTH FUNCTIONS: host_addr was constructed only by a checked mmap call, which proves that the ptr is nonnull && page-aligned
     // .. new() checked len's validity already.
     // .. MAP_ANONYMOUS -> mapping is already zeroed -> valid bytes.

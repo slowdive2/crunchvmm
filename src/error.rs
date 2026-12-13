@@ -11,7 +11,12 @@ pub enum Error {
     /// Memory size was 0 or not a multiple of 4096.
     BadMemorySize(usize),
     /// A host access to guest memory fell outside it.
-    OutOfBounds { guest_addr: u64, len: usize },
+    OutOfBounds {
+        /// guest physical address the access started at
+        guest_addr: u64,
+        /// length of the access in bytes
+        len: usize,
+    },
     /// restore() was given a snapshot taken from a VM with a different memory size.
     SnapshotMismatch,
 }
