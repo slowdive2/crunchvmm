@@ -117,6 +117,6 @@ impl Vm {
 
     /// Run the guest until its next exit and report it. The caller loops.
     pub fn run(&mut self) -> Result<Exit> {
-        todo!()
+        Ok(self.vcpu.run()?.into())
     }
 }

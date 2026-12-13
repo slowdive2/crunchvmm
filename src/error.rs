@@ -30,7 +30,7 @@ impl std::fmt::Display for Error {
         match self {
             Error::Kvm(e) => write!(f, "KVM ioctl failed: {}", e),
             Error::ApiVersion(v) => write!(f, "KVM API version must be 12, current version: {}", v),
-            Error::Mmap(m) => write!(f, "mmap of guest memory failed"),
+            Error::Mmap(m) => write!(f, "mmap of guest memory failed: {}", m),
             Error::BadMemorySize(s) => write!(
                 f,
                 "memory size was 0 or not a multiple of 4096. Memory size provided: {}",

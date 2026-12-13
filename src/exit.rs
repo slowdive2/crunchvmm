@@ -1,3 +1,4 @@
+use kvm_ioctls::VcpuExit;
 /// Why Vm::run returned. Owned data: it does not borrow the vCPU, so the caller can keep
 /// it while calling run() again.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,4 +21,33 @@ pub enum Exit {
     InternalError,
     /// Any other KVM exit, kept as its Debug text so nothing is ever silently dropped.
     Other(String),
+}
+
+impl From<VcpuExit<'_>> for Exit {
+    fn from(exit: VcpuExit<'_>) -> Self {
+        match exit {
+            // performance: change the to_vec() calls later
+            VcpuExit::Hlt => Exit::Hlt,
+            VcpuExit::IoOut(port, data) => Exit::IoOut {
+                port,
+                data: data.to_vec(),
+            },
+            VcpuExit::IoIn(port, data) => Exit::IoIn {
+                port,
+                size: data.len(),
+            },
+            VcpuExit::MmioRead(addr, data) => Exit::MmioRead {
+                addr,
+                size: data.len(),
+            },
+            VcpuExit::MmioWrite(addr, data) => Exit::MmioWrite {
+                addr,
+                data: data.to_vec(),
+            },
+            VcpuExit::Shutdown => Exit::Shutdown,
+            VcpuExit::FailEntry(reason, _cpu) => Exit::FailEntry { reason },
+            VcpuExit::InternalError => Exit::InternalError,
+            other => Exit::Other(format!("{other:?}")),
+        }
+    }
 }
