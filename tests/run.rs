@@ -110,3 +110,43 @@ fn rip_after_hlt_is_past_hlt() {
     run_to_stop(&mut vm);
     assert_eq!(vm.regs().unwrap().rip, ENTRY + HELLO.len() as u64);
 }
+
+#[test]
+fn budget_interrupts_a_spinning_guest_and_allows_resume() {
+    use std::time::Duration;
+
+    let mut vm = vm_with(&[0xeb, 0xfe, 0xf4]); // jmp $; hlt
+    let budget = Duration::from_millis(10);
+    vm.set_budget(Some(budget)).unwrap();
+    assert_eq!(vm.run().unwrap(), Exit::BudgetExpired);
+    let mut regs = vm.regs().unwrap();
+    assert_eq!(regs.rip, ENTRY);
+    regs.rip += 2;
+    vm.set_regs(&regs).unwrap();
+    std::thread::sleep(budget);
+    assert_eq!(vm.run().unwrap(), Exit::Hlt);
+}
+
+#[test]
+fn budget_spans_exits_and_can_be_replaced_or_cancelled() {
+    use std::time::Duration;
+
+    let mut vm = vm_with(HELLO);
+    assert!(matches!(
+        vm.set_budget(Some(Duration::ZERO)),
+        Err(Error::ZeroBudget)
+    ));
+    let budget = Duration::from_millis(50);
+    vm.set_budget(Some(budget)).unwrap();
+    assert!(matches!(vm.run().unwrap(), Exit::IoOut { .. }));
+    std::thread::sleep(budget);
+    assert_eq!(vm.run().unwrap(), Exit::BudgetExpired);
+
+    vm.set_budget(Some(Duration::from_nanos(1))).unwrap();
+    vm.set_budget(Some(Duration::from_secs(5))).unwrap();
+    assert!(matches!(vm.run().unwrap(), Exit::IoOut { .. }));
+    vm.set_budget(Some(budget)).unwrap();
+    vm.set_budget(None).unwrap();
+    std::thread::sleep(budget);
+    assert_eq!(vm.run().unwrap(), Exit::Hlt);
+}

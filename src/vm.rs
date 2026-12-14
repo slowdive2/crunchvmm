@@ -9,6 +9,7 @@ pub struct Vm {
     vcpu: VcpuFd,
     _vm: VmFd,
     _kvm: Kvm,
+    timer: Option<crate::timer::Timer>,
     memory: GuestMemory,
 }
 
@@ -34,11 +35,11 @@ impl Vm {
         // SAFETY: userspace_addr thru userspace_addr+len is already mapped as r/w, stays mapped (memory is the last field of Vm, so its unmapped only after Vm's fd is closed)until Drop(), which covers the Vm lifetime
         unsafe { vm.set_user_memory_region(region)? };
         let vcpu = vm.create_vcpu(0)?;
-
         Ok(Vm {
             vcpu,
             _vm: vm,
             _kvm: kvm,
+            timer: None,
             memory: guest_mem,
         })
     }
@@ -117,6 +118,39 @@ impl Vm {
 
     /// Run the guest until its next exit and report it. The caller loops.
     pub fn run(&mut self) -> Result<Exit> {
-        Ok(self.vcpu.run()?.into())
+        loop {
+            if let Some(timer) = &mut self.timer
+                && timer.take_expiration()?
+            {
+                return Ok(Exit::BudgetExpired);
+            }
+            match self.vcpu.run() {
+                Ok(exit) => return Ok(exit.into()),
+                // A stale timer signal or an unrelated signal can also interrupt KVM.
+                Err(e) if e.errno() == libc::EINTR => continue,
+                Err(e) => return Err(e.into()),
+            }
+        }
+    }
+
+    /// Start or replace a monotonic wall-clock budget, or cancel it with `None`.
+    /// Time between calls to [`Vm::run`] counts. Expiry is reported once and
+    /// disarms the timer. A zero duration returns [`Error::ZeroBudget`].
+    ///
+    /// Budgeted execution reserves SIGRTMIN process-wide. Keep it unblocked
+    /// on the VM thread while running the guest.
+    pub fn set_budget(&mut self, budget: Option<std::time::Duration>) -> Result<()> {
+        if let Some(duration) = budget {
+            if duration.is_zero() {
+                return Err(Error::ZeroBudget);
+            }
+            if self.timer.is_none() {
+                self.timer = Some(crate::timer::Timer::new()?);
+            }
+        }
+        if let Some(timer) = &mut self.timer {
+            timer.set(budget)?;
+        }
+        Ok(())
     }
 }

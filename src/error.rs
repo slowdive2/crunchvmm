@@ -19,6 +19,10 @@ pub enum Error {
     },
     /// restore() was given a snapshot taken from a VM with a different memory size.
     SnapshotMismatch,
+    /// A zero duration cannot arm a POSIX timer.
+    ZeroBudget,
+    /// Failed to configure the guest execution timer or its signal.
+    Timer(std::io::Error),
 }
 
 /// `Result` with this crate's Error.
@@ -33,6 +37,8 @@ impl From<kvm_ioctls::Error> for Error {
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Error::ZeroBudget => write!(f, "guest budget must be positive"),
+            Error::Timer(e) => write!(f, "guest timer failed: {e}"),
             Error::Kvm(e) => write!(f, "KVM ioctl failed: {}", e),
             Error::ApiVersion(v) => write!(f, "KVM API version must be 12, current version: {}", v),
             Error::Mmap(m) => write!(f, "mmap of guest memory failed: {}", m),

@@ -42,6 +42,9 @@ pub enum Exit {
     },
     /// KVM could not handle something itself (often an instruction it could not emulate).
     InternalError,
+    /// The wall-clock budget set with [`crate::Vm::set_budget`] expired.
+    /// The timer is disarmed and the caller can restore or resume the guest.
+    BudgetExpired,
     /// Any other KVM exit, kept as its Debug text so nothing is ever silently dropped.
     Other(String),
 }

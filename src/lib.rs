@@ -13,6 +13,7 @@ mod error;
 mod exit;
 mod memory;
 mod snapshot;
+mod timer;
 mod vm;
 
 pub use error::{Error, Result};
