@@ -66,4 +66,34 @@ impl std::fmt::Display for Error {
     }
 }
 
-impl std::error::Error for Error {}
+impl std::error::Error for Error {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Error::Kvm(e) => Some(e),
+            Error::Mmap(e) | Error::Timer(e) => Some(e),
+            _ => None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::error::Error as _;
+
+    #[test]
+    fn wrapped_error_has_source() {
+        let error = Error::Mmap(std::io::Error::from_raw_os_error(12));
+        let cause = error.source().expect("Mmap should expose its cause");
+        let io_error = cause
+            .downcast_ref::<std::io::Error>()
+            .expect("Mmap should wrap an I/O error");
+
+        assert_eq!(io_error.raw_os_error(), Some(12));
+    }
+
+    #[test]
+    fn bad_memory_size_has_no_source() {
+        assert!(Error::BadMemorySize(0).source().is_none());
+    }
+}
