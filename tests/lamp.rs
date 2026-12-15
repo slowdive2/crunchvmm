@@ -143,3 +143,29 @@ fn restore_preserves_a_nondefault_x87_control_word() {
     vm.restore(&root).unwrap();
     assert_eq!(execute(&mut vm, &PROBE), wanted);
 }
+
+#[test]
+fn restore_after_interrupting_a_dirty_guest() {
+    let mut vm = fresh();
+    let root = vm.snapshot().unwrap();
+    // Dirty the same state the lamp probe inspects, then spin.
+    let spin = [
+        0xc6, 0x06, 0x00, 0x21, 1, // mov byte [0x2100], 1
+        0xbb, 0x34, 0x12, // mov bx, 0x1234
+        0x8e, 0xc3, // mov es, bx
+        0xd9, 0x2e, 0x00, 0x20, // fldcw [0x2000]
+        0xe6, 0x10, // out 0x10, al (confirm setup finished)
+        0xeb, 0xfe, // jmp $
+    ];
+    for _ in 0..100 {
+        vm.write_memory(ENTRY, &spin).unwrap();
+        vm.write_memory(INPUT, &0x077fu16.to_le_bytes()).unwrap();
+        vm.set_budget(Some(Duration::from_secs(1))).unwrap();
+        assert!(matches!(vm.run().unwrap(), Exit::IoOut { .. }));
+        vm.set_budget(Some(Duration::from_millis(2))).unwrap();
+        assert_eq!(vm.run().unwrap(), Exit::BudgetExpired);
+        vm.restore(&root).unwrap();
+        check(&mut vm, &PROBE);
+        vm.restore(&root).unwrap();
+    }
+}

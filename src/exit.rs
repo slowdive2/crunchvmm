@@ -12,14 +12,14 @@ pub enum Exit {
         /// bytes written (1, 2 or 4)
         data: Vec<u8>,
     },
-    /// IN instruction. Not supported yet: the guest reads whatever was in KVM's buffer.
+    /// IN instruction. Unimplemented ports return zero.
     IoIn {
         /// i/o port read from
         port: u16,
         /// bytes requested (1, 2 or 4)
         size: usize,
     },
-    /// The guest read a guest physical address that has no memory behind it. Not supported yet.
+    /// The guest read an unbacked address. Unimplemented devices return zero.
     MmioRead {
         /// guest physical address read from
         addr: u64,
@@ -58,14 +58,20 @@ impl From<VcpuExit<'_>> for Exit {
                 port,
                 data: data.to_vec(),
             },
-            VcpuExit::IoIn(port, data) => Exit::IoIn {
-                port,
-                size: data.len(),
-            },
-            VcpuExit::MmioRead(addr, data) => Exit::MmioRead {
-                addr,
-                size: data.len(),
-            },
+            VcpuExit::IoIn(port, data) => {
+                data.fill(0);
+                Exit::IoIn {
+                    port,
+                    size: data.len(),
+                }
+            }
+            VcpuExit::MmioRead(addr, data) => {
+                data.fill(0);
+                Exit::MmioRead {
+                    addr,
+                    size: data.len(),
+                }
+            }
             VcpuExit::MmioWrite(addr, data) => Exit::MmioWrite {
                 addr,
                 data: data.to_vec(),
