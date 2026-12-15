@@ -2,8 +2,8 @@
 //!
 //! One VM, one vCPU, one contiguous block of guest memory at guest physical address 0.
 //! The caller loads code, sets registers, calls [`Vm::run`] in a loop and decides what
-//! each [`Exit`] means. [`Vm::snapshot`] and [`Vm::restore`] save and reset the whole
-//! guest state.
+//! each [`Exit`] means. [`Vm::snapshot`] and [`Vm::restore`] save and reset RAM
+//! and the CPU state described by [`Snapshot`].
 #![warn(missing_docs)]
 
 #[cfg(not(target_os = "linux"))]

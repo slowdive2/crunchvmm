@@ -6,7 +6,7 @@ use kvm_ioctls::{Kvm, VcpuFd, VmFd};
 pub struct Vm {
     // Rust drops fields in the order they are declared. The vCPU and VM fds must be closed
     // before the memory they point at is unmapped, so `memory` stays LAST.
-    vcpu: VcpuFd,
+    pub(crate) vcpu: VcpuFd,
     _vm: VmFd,
     _kvm: Kvm,
     timer: Option<crate::timer::Timer>,
